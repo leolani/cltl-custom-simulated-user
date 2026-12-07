@@ -91,8 +91,29 @@ class SimulatedUserImpl(SimulatedUser):
             """
         self.instruction = instruct
         self.history = []
-        logger.info(f"Simulated user initiated. \nName: {self.name} \nPersona: {self.persona.name}"
-                    f"\nCurrent Date: {self.today} \nLast Time Spoken: {self.last_time}")
+     #   logger.info(f"Simulated user initiated. \nName: {self.name} \nPersona: {self.persona.name}"
+     #               f"\nCurrent Date: {self.today} \nLast Time Spoken: {self.last_time}")
+
+    def remember_do_not_respond(self, agent_utterance):
+        """Tells the LLM that the simulated user should not respond to the agent."""
+        self.history.append({"role": "user", "content": agent_utterance})
+
+    def respond_to_history(self):
+        """The answer of the LLM to an utterance of the agent, with the knowledge of the day."""
+        instructions = [self._instruct_basics]
+        if self.instruction:
+            instructions.append(self.instruction)
+        if self.persona:
+            instructions.append(self.persona.prompt(since=self.last_time, until=self.today))
+        # Insert the agent utterance to the history
+        messages = ([{"role": "system", "content": "\n".join(instructions)}]
+                    + self.history[-NR_OF_HISTORY_TURNS:])
+        response = self._client.chat.completions.create(model=self._model, messages=messages,
+                                                        temperature=self._temperature, max_tokens=100)
+        answer = response.choices[0].message.content.strip()
+        # Insert the simulated-user utterance to the history
+        self.history.append({"role": "assistant", "content": answer})
+        return answer
 
     def respond(self, agent_utterance):
         """The answer of the LLM to an utterance of the agent, with the knowledge of the day."""
