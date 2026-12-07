@@ -1,6 +1,6 @@
 import abc
 import dataclasses
-from typing import List, Optional
+from typing import Optional
 
 @dataclasses.dataclass
 class Object:
@@ -14,19 +14,26 @@ class Object:
     confidence: Optional[float]
 
 class SimulatedUser(abc.ABC):
+    """A simulated user that keeps track of its conversation with an agent."""
 
-    def respond(self, statement: str, history: List[str]) -> Optional[str]:
-        """
+    @abc.abstractmethod
+    def remember(self, agent_utterance: str) -> None:
+        """Adds an agent utterance to the history, without responding to it.
+
         Parameters
         ----------
-        statement : str
-            The utterance to respond to.
-        history : List[ImageAnnotation]
-            The most recent image annotations that reflect a change, oldest first.
+        agent_utterance : str
+            The utterance of the agent.
+        """
+        raise NotImplementedError("")
+
+    @abc.abstractmethod
+    def respond(self) -> Optional[str]:
+        """Generates a response to the conversation so far and adds it to the history.
 
         Returns
         -------
         Optional[str]
-            The response, or None if the statement should not be responded to.
+            The response, or None if there is nothing to respond.
         """
         raise NotImplementedError("")

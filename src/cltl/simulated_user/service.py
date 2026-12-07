@@ -46,8 +46,8 @@ class SimulatedUserService:
     def start(self, timeout=30):
         topics = [self._input_topic] + ([self._image_topic] if self._image_topic else [])
         self._topic_worker = TopicWorker(topics, self._event_bus, provides=[self._output_topic],
-                                         resource_manager=self._resource_manager, processor=self._process,  buffer_size=64,
-                                         name=self.__class__.__name__)
+                                         resource_manager=self._resource_manager, processor=self._process,
+                                         buffer_size=64, name=self.__class__.__name__)
         self._topic_worker.start().wait()
 
     def stop(self):
@@ -58,33 +58,13 @@ class SimulatedUserService:
         self._topic_worker.await_stop()
         self._topic_worker = None
 
-    # def _process(self, event: Event[TextSignalEvent]):
-    #     scenario_id = extract_scenario_id(event)
-    #     # Stop the simulated-users responds if it had reached its maximum number of turns for this scenario
-    #     if self._max_turns and self._turns.get(scenario_id, 0) >= self._max_turns:
-    #         logger.warning(f"The user reached max_turns ({self._max_turns}) per scenario (id{scenario_id}), not answering")
-    #         return
-    #     else:
-    #         self._turns[scenario_id] = self._turns.get(scenario_id, 0) + 1
-    #
-    #     response = self._simulated_user.respond(event.payload.signal.text)
-    #     if not response:
-    #         logger.warning(f"Response generation failed for scenario (id{scenario_id})")
-    #         return
-    #
-    #     signal = TextSignal.for_scenario(scenario_id, timestamp_now(), timestamp_now(), None, response)
-    #     self._event_bus.publish(self._output_topic,
-    #                             Event.for_scenario_payload(scenario_id, TextSignalEvent.for_speaker(signal),
-    #                                                        source=event))
-
-
     def _process(self, event: Event):
         if self._image_topic and event.metadata.topic == self._image_topic:
             self._process_object(event)
         elif event.metadata.topic == self._input_topic:
             self._process_text(event)
         else:
-            logger.warning("Ignoring event on unexpected topic %s", event.metadata.topic)
+            logger.warning(f"Ignoring event on unexpected topic {event.metadata.topic}")
 
     def _process_text(self, event: Event[TextSignalEvent]):
         text = event.payload.signal.text
@@ -93,32 +73,40 @@ class SimulatedUserService:
 
         scenario_id = extract_scenario_id(event)
 
-
-        if self._observations[scenario_id] >= 2:
+        if not self._image_topic or self._observations.get(scenario_id, 0) >= 2:
             # Stop the simulated-users responds if it had reached its maximum number of turns for this scenario
             if self._max_turns and self._turns.get(scenario_id, 0) >= self._max_turns:
-                logger.warning(f"The user reached max_turns ({self._max_turns}) per scenario (id{scenario_id}), no longer responding")
+                logger.warning(f"The user reached max_turns ({self._max_turns}) per scenario (id{scenario_id}), "
+                               f"no longer responding")
                 response = "Goodbye"
             else:
                 self._turns[scenario_id] = self._turns.get(scenario_id, 0) + 1
-                response = self._simulated_user.respond(text)
+                # Memorize the received utterance in the history
+                self._simulated_user.remember(text)
+                # Generate a response
+                response = self._simulated_user.respond()
             if not response:
                 return
             self._event_bus.publish(self._output_topic,
                                     Event.for_scenario_payload(scenario_id, self._create_payload(response, scenario_id),
                                                                source=event))
         else:
-            logger.warning("Not enough observations yet for scenario %s, %s", scenario_id, self._observations[scenario_id])
+            logger.warning(f"Not enough observations yet for scenario {scenario_id}, "
+                           f"{self._observations.get(scenario_id, 0)}")
+            # Memorize the received utterance in the history, so the first response after the images
+            # uploaded can take it into account, but do not respond at this point yet.
+            self._simulated_user.remember(text)
 
     def _process_object(self, event: Event):
         scenario_id = extract_scenario_id(event)
         if scenario_id not in self._observations:
             self._observations[scenario_id] = 1
         else:
-            self._observations[scenario_id] +=1
-        logger.info("New image detected for scenario %s: %s", scenario_id, self._observations[scenario_id])
+            self._observations[scenario_id] += 1
+        logger.info(f"New image detected for scenario {scenario_id}, {self._observations[scenario_id]}")
         if self._observations[scenario_id] == 2:
-            response = self._simulated_user.respond_to_history()
+            # Generate a response to the utterances memorized while waiting for the images
+            response = self._simulated_user.respond()
             if not response:
                 return
             self._event_bus.publish(self._output_topic,
