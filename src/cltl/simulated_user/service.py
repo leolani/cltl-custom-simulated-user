@@ -122,4 +122,4 @@ class SimulatedUserService:
         signal = TextSignal.for_scenario(scenario_id, timestamp_now(), timestamp_now(), None, response)
         # for_agent, not for_speaker: annotates the signal as coming from the
         # agent, which is what puts the reply on the agent's side of the chat.
-        return TextSignalEvent.for_agent(signal)
+        return TextSignalEvent.for_speaker(signal)
