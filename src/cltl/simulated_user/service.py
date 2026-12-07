@@ -93,8 +93,15 @@ class SimulatedUserService:
 
         scenario_id = extract_scenario_id(event)
 
+
         if self._observations[scenario_id] >= 2:
-            response = self._simulated_user.respond(text)
+            # Stop the simulated-users responds if it had reached its maximum number of turns for this scenario
+            if self._max_turns and self._turns.get(scenario_id, 0) >= self._max_turns:
+                logger.warning(f"The user reached max_turns ({self._max_turns}) per scenario (id{scenario_id}), no longer responding")
+                response = "Goodbye"
+            else:
+                self._turns[scenario_id] = self._turns.get(scenario_id, 0) + 1
+                response = self._simulated_user.respond(text)
             if not response:
                 return
             self._event_bus.publish(self._output_topic,
